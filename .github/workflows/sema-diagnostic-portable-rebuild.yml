@@ -1,0 +1,87 @@
+name: SЁMA Diagnostic Portable Rebuild
+
+on:
+  pull_request:
+    paths:
+      - 'sema-diagnostic-v2/**'
+      - '.github/workflows/sema-diagnostic-portable.yml'
+  push:
+    branches: ['sema-diagnostic/latest-workspace-20261222']
+    paths:
+      - 'sema-diagnostic-v2/**'
+      - '.github/workflows/sema-diagnostic-portable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sema-diagnostic-v2/package-lock.json
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build web UI
+        working-directory: sema-diagnostic-v2
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Test Windows agent
+        working-directory: sema-diagnostic-v2/windows-agent
+        run: |
+          dotnet restore SemaDiagnostic.Agent.csproj
+          dotnet test tests/SemaDiagnostic.Agent.Tests/SemaDiagnostic.Agent.Tests.csproj --configuration Release
+
+      - name: Publish portable package
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE 'publish'
+          $agentPublish = Join-Path $publish 'agent'
+          New-Item -ItemType Directory -Force -Path $agentPublish | Out-Null
+
+          dotnet publish sema-diagnostic-v2/windows-agent/SemaDiagnostic.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $agentPublish
+
+          $wwwroot = Join-Path $agentPublish 'wwwroot'
+          New-Item -ItemType Directory -Force -Path $wwwroot | Out-Null
+          Copy-Item -Path 'sema-diagnostic-v2/dist/*' -Destination $wwwroot -Recurse -Force
+
+          dotnet publish sema-diagnostic-v2/windows-desktop/SemaDiagnostic.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $publish
+
+          if (-not (Test-Path (Join-Path $publish 'SemaDiagnostic.exe'))) {
+            throw 'SemaDiagnostic.exe was not produced.'
+          }
+          if (-not (Test-Path (Join-Path $wwwroot 'index.html'))) {
+            throw 'Bundled UI index.html is missing from agent/wwwroot.'
+          }
+
+          @'
+          SЁMA Diagnostic 2.0 Portable
+          Launch SemaDiagnostic.exe. Keep the entire folder, including the agent subfolder.
+          Requirements: Windows 10/11 x64 and Microsoft Edge WebView2 Runtime.
+          The app displays its interface in its own window. The local agent does not open an external browser.
+          '@ | Set-Content -Path (Join-Path $publish 'README-PORTABLE.txt') -Encoding UTF8
+
+          Compress-Archive -Path (Join-Path $publish '*') -DestinationPath (Join-Path $env:RUNNER_TEMP 'Sema-Diagnostic-Portable.zip') -Force
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sema-Diagnostic-Portable
+          path: ${{ runner.temp }}/Sema-Diagnostic-Portable.zip
+          if-no-files-found: error
+          retention-days: 30
