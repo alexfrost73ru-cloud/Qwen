@@ -81,6 +81,17 @@ describe('diagnose', () => {
     expect(diagnose(s).findings[0].hypotheses[0].confidence).toBe('low');
   });
 
+  it('ignores null thresholds from live JSON payloads', () => {
+    const s = { ...base, metrics: [metric({
+      value: 50,
+      warningAbove: null as unknown as number,
+      criticalAbove: null as unknown as number,
+      warningBelow: null as unknown as number,
+      criticalBelow: null as unknown as number
+    })] };
+    expect(diagnose(s)).toEqual({ findings: [], overall: 'info' });
+  });
+
   it('keeps demo sample data explicitly marked as DEMO', () => {
     expect(demoSnapshot.origin).toBe('DEMO');
     expect(demoSnapshot.metrics.every(item => item.origin === 'DEMO')).toBe(true);
