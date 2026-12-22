@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SemaDiagnostic.Agent;
 using SemaDiagnostic.Agent.Collectors;
 
@@ -77,10 +76,9 @@ app.MapGet("/snapshot", async (
 });
 
 app.MapFallbackToFile("index.html");
-app.Lifetime.ApplicationStarted.Register(() =>
-{
-    try { Process.Start(new ProcessStartInfo("http://127.0.0.1:8765") { UseShellExecute = true }); } catch { }
-});
+
+// The desktop host embeds this UI in WebView2. The agent must not launch
+// the system browser; doing so opens a duplicate window on every app start.
 
 app.Run();
 
