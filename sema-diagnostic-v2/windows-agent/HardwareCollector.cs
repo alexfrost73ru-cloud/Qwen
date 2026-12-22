@@ -77,7 +77,9 @@ public sealed class HardwareCollector : IDisposable
                     Unit: unit,
                     Source: "LibreHardwareMonitor",
                     Origin: "LIVE",
-                    ObservedAt: observedAt.ToString("O")));
+                    ObservedAt: observedAt.ToString("O"),
+                    WarningAbove: sensor.SensorType switch { SensorType.Temperature => 85d, SensorType.Load => 95d, _ => null },
+                    CriticalAbove: sensor.SensorType switch { SensorType.Temperature => 95d, SensorType.Load => 99d, _ => null }));
             }
 
             foreach (var subHardware in hardware.SubHardware)
