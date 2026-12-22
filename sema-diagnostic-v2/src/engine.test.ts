@@ -27,6 +27,11 @@ describe('diagnose', () => {
     expect(diagnose(base)).toEqual({ findings: [], overall: 'info' });
   });
 
+  it('keeps a metric without configured thresholds at info', () => {
+    const s = { ...base, metrics: [metric({ value: 999 })] };
+    expect(diagnose(s)).toEqual({ findings: [], overall: 'info' });
+  });
+
   it('ignores a value inside configured thresholds', () => {
     const s = { ...base, metrics: [metric({ value: 70, warningAbove: 80 })] };
     expect(diagnose(s).findings).toHaveLength(0);
@@ -50,13 +55,24 @@ describe('diagnose', () => {
     expect(diagnose(s).overall).toBe('critical');
   });
 
-  it('prioritizes critical findings when severities are mixed', () => {
+  it('prioritizes critical findings when warning and critical are mixed', () => {
     const s = { ...base, metrics: [
       metric({ id: 'warning', value: 86, warningAbove: 85, criticalAbove: 95 }),
       metric({ id: 'critical', value: 96, warningAbove: 85, criticalAbove: 95 })
     ] };
     const d = diagnose(s);
     expect(d.findings).toHaveLength(2);
+    expect(d.overall).toBe('critical');
+  });
+
+  it('keeps overall critical when info and critical metrics are mixed', () => {
+    const s = { ...base, metrics: [
+      metric({ id: 'normal', value: 45 }),
+      metric({ id: 'critical', value: 96, warningAbove: 85, criticalAbove: 95 })
+    ] };
+    const d = diagnose(s);
+    expect(d.findings).toHaveLength(1);
+    expect(d.findings[0].severity).toBe('critical');
     expect(d.overall).toBe('critical');
   });
 
