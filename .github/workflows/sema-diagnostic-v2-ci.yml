@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
+          cache: npm
+          cache-dependency-path: sema-diagnostic-v2/package-lock.json
+      - run: npm ci
       - run: npm test
+      - run: npm run typecheck
       - run: npm run build
