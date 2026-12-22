@@ -1,0 +1,19 @@
+name: SЁMA Diagnostic Windows Agent CI
+on:
+  push:
+    branches: ['rewrite/sema-diagnostic-v2']
+    paths: ['sema-diagnostic-v2/windows-agent/**', '.github/workflows/sema-diagnostic-agent-ci.yml']
+  pull_request:
+    paths: ['sema-diagnostic-v2/windows-agent/**']
+jobs:
+  build-agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore
+        run: dotnet restore sema-diagnostic-v2/windows-agent/SemaDiagnostic.Agent.csproj
+      - name: Build
+        run: dotnet build sema-diagnostic-v2/windows-agent/SemaDiagnostic.Agent.csproj --configuration Release --no-restore
