@@ -140,6 +140,5 @@ public sealed class HardwareCollector : IDisposable
     public void Dispose()
     {
         _computer.Close();
-        _computer.Dispose();
     }
 }
