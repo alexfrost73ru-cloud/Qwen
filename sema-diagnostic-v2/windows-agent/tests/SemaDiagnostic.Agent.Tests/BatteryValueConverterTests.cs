@@ -51,4 +51,49 @@ public sealed class BatteryValueConverterTests
         Assert.Contains(metrics, m => m.Id == "battery.0.charge-rate" && m.Unit == "W" && m.Label.Contains("мощность"));
         Assert.Contains(metrics, m => m.Id == "battery.0.discharge-rate" && m.Unit == "W" && m.Label.Contains("мощность"));
     }
+
+    [Fact]
+    public void NormalizeForCapabilities_WhenRelative_ZeroesCapacityAndRatesButKeepsVoltage()
+    {
+        var raw = new BatteryRaw(true, 5000, 3150, 612, "discharging", 11550, 8000, 12000, "M", "S", "LiP", Array.Empty<string>());
+
+        var normalized = BatteryValueConverter.NormalizeForCapabilities(raw, unitsKnown: true, relativeUnits: true);
+
+        Assert.Null(normalized.DesignCapacityMwh);
+        Assert.Null(normalized.FullChargeCapacityMwh);
+        Assert.Null(normalized.ChargeRateMw);
+        Assert.Null(normalized.DischargeRateMw);
+        Assert.Equal(11550, normalized.VoltageMv);
+        Assert.Contains(normalized.Notes, n => n.Contains("BATTERY_CAPACITY_RELATIVE"));
+    }
+
+    [Fact]
+    public void NormalizeForCapabilities_WhenUnitsUnknown_ZeroesCapacityAndRatesButKeepsVoltage()
+    {
+        var raw = new BatteryRaw(true, 5000, 3150, 612, "discharging", 11550, 8000, 12000, "M", "S", "LiP", Array.Empty<string>());
+
+        var normalized = BatteryValueConverter.NormalizeForCapabilities(raw, unitsKnown: false, relativeUnits: false);
+
+        Assert.Null(normalized.DesignCapacityMwh);
+        Assert.Null(normalized.FullChargeCapacityMwh);
+        Assert.Null(normalized.ChargeRateMw);
+        Assert.Null(normalized.DischargeRateMw);
+        Assert.Equal(11550, normalized.VoltageMv);
+        Assert.Contains(normalized.Notes, n => n.Contains("Capabilities не получен"));
+    }
+
+    [Fact]
+    public void NormalizeForCapabilities_WhenUnitsKnownAndNotRelative_KeepsValues()
+    {
+        var raw = new BatteryRaw(true, 5000, 3150, 612, "discharging", 11550, 8000, 12000, "M", "S", "LiP", Array.Empty<string>());
+
+        var normalized = BatteryValueConverter.NormalizeForCapabilities(raw, unitsKnown: true, relativeUnits: false);
+
+        Assert.Equal(5000, normalized.DesignCapacityMwh);
+        Assert.Equal(3150, normalized.FullChargeCapacityMwh);
+        Assert.Equal(8000, normalized.ChargeRateMw);
+        Assert.Equal(12000, normalized.DischargeRateMw);
+        Assert.Equal(11550, normalized.VoltageMv);
+        Assert.Empty(normalized.Notes);
+    }
 }

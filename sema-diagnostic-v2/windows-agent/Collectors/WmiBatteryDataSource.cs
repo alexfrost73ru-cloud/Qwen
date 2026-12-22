@@ -16,12 +16,10 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Если не читается даже список батарей — это не «батареи нет», а ошибка WMI.
-            // Исключение уйдёт в BatteryCollector и станет статусом Error.
             var staticData = ReadStaticData(cancellationToken);
 
             if (staticData.Count == 0)
-                return (IReadOnlyList<BatteryRaw>)new List<BatteryRaw>(); // WMI доступен, батарей нет → Absent
+                return new List<BatteryRaw>();
 
             var sharedNotes = new List<string>();
 
@@ -41,36 +39,33 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
 
                 var notes = new List<string>(sharedNotes);
                 notes.AddRange(entry.Notes);
-                if (!entry.UnitsKnown)
-                    notes.Add("Capabilities не получен: единицы ёмкости и скорости нельзя подтвердить, значения не публикуются.");
-                else if (entry.RelativeUnits)
-                    notes.Add("Драйвер сообщает BATTERY_CAPACITY_RELATIVE: единицы ёмкости и скорости относительные, поэтому значения mWh/mW не публикуются.");
-                var designCapacity = entry.UnitsKnown && !entry.RelativeUnits ? entry.DesignCapacity : null;
-                var fullCapacity = entry.UnitsKnown && !entry.RelativeUnits ? full : null;
 
-                results.Add(new BatteryRaw(
+                var raw = new BatteryRaw(
                     Present: true,
-                    DesignCapacityMwh: designCapacity,
-                    FullChargeCapacityMwh: fullCapacity,
+                    DesignCapacityMwh: entry.DesignCapacity,
+                    FullChargeCapacityMwh: full,
                     CycleCount: cycles,
                     Status: status?.Status,
                     VoltageMv: status?.VoltageMv,
-                    ChargeRateMw: entry.UnitsKnown && !entry.RelativeUnits ? status?.ChargeRateMw : null,
-                    DischargeRateMw: entry.UnitsKnown && !entry.RelativeUnits ? status?.DischargeRateMw : null,
+                    ChargeRateMw: status?.ChargeRateMw,
+                    DischargeRateMw: status?.DischargeRateMw,
                     Manufacturer: entry.Manufacturer,
                     SerialNumber: entry.SerialNumber,
                     Chemistry: entry.Chemistry,
-                    Notes: notes));
+                    Notes: notes);
+
+                raw = BatteryValueConverter.NormalizeForCapabilities(
+                    raw,
+                    unitsKnown: entry.UnitsKnown,
+                    relativeUnits: entry.RelativeUnits);
+
+                results.Add(raw);
             }
 
             return results;
         }, cancellationToken);
     }
 
-    /// <summary>
-    /// Читает список батарей. Ошибка WMI здесь не перехватывается: без списка
-    /// невозможно описать ни одной батареи, поэтому это ошибка сбора.
-    /// </summary>
     private static List<StaticEntry> ReadStaticData(CancellationToken cancellationToken)
     {
         var list = new List<StaticEntry>();
@@ -86,7 +81,9 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
 
                 var notes = new List<string>();
                 var capabilities = ToDouble(item["Capabilities"]);
-                var relativeUnits = capabilities is not null && (((uint)capabilities.Value & 0x40000000u) != 0);
+                var unitsKnown = BatteryCapabilities.UnitsKnown(capabilities);
+                var relativeUnits = BatteryCapabilities.IsRelative(capabilities);
+
                 var design = ToDouble(item["DesignedCapacity"]);
                 if (design is <= 0)
                 {
@@ -97,7 +94,7 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
                 list.Add(new StaticEntry(
                     InstanceName: item["InstanceName"]?.ToString() ?? string.Empty,
                     RelativeUnits: relativeUnits,
-                    UnitsKnown: capabilities is not null,
+                    UnitsKnown: unitsKnown,
                     DesignCapacity: design,
                     Manufacturer: item["ManufactureName"]?.ToString(),
                     SerialNumber: item["SerialNumber"]?.ToString(),
