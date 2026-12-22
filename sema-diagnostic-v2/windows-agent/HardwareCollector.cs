@@ -70,6 +70,7 @@ public sealed class HardwareCollector : IDisposable
                     continue;
 
                 var identifier = $"{hardware.Identifier}/{sensor.Identifier}";
+                var isComputeHardware = hardware.HardwareType.ToString() is "Cpu" or "Gpu";
                 metrics.Add(new Metric(
                     Id: Slug(identifier),
                     Label: $"{hardware.Name}: {sensor.Name}",
@@ -78,8 +79,8 @@ public sealed class HardwareCollector : IDisposable
                     Source: "LibreHardwareMonitor",
                     Origin: "LIVE",
                     ObservedAt: observedAt.ToString("O"),
-                    WarningAbove: sensor.SensorType switch { SensorType.Temperature => 85d, SensorType.Load => 95d, _ => null },
-                    CriticalAbove: sensor.SensorType switch { SensorType.Temperature => 95d, SensorType.Load => 99d, _ => null }));
+                    WarningAbove: sensor.SensorType == SensorType.Temperature && isComputeHardware ? 85d : sensor.SensorType == SensorType.Load && isComputeHardware ? 95d : null,
+                    CriticalAbove: sensor.SensorType == SensorType.Temperature && isComputeHardware ? 95d : sensor.SensorType == SensorType.Load && isComputeHardware ? 99d : null));
             }
 
             foreach (var subHardware in hardware.SubHardware)
