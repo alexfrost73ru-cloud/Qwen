@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SemaDiagnostic.Agent.Collectors;
 
@@ -13,7 +14,6 @@ public static class BatteryValueConverter
         double? wear = null;
         if (raw.DesignCapacityMwh is > 0 && raw.FullChargeCapacityMwh is not null)
         {
-            // Отрицательное значение = ёмкость выше паспортной; это факт, не clamp.
             wear = Math.Round(
                 (1.0 - raw.FullChargeCapacityMwh.Value / raw.DesignCapacityMwh.Value) * 100.0,
                 1);
@@ -32,6 +32,39 @@ public static class BatteryValueConverter
             Manufacturer: raw.Manufacturer,
             SerialNumber: raw.SerialNumber,
             Chemistry: raw.Chemistry);
+    }
+
+    public static BatteryRaw NormalizeForCapabilities(BatteryRaw raw, bool unitsKnown, bool relativeUnits)
+    {
+        if (!unitsKnown)
+        {
+            return raw with
+            {
+                DesignCapacityMwh = null,
+                FullChargeCapacityMwh = null,
+                ChargeRateMw = null,
+                DischargeRateMw = null,
+                Notes = raw.Notes
+                    .Concat(new[] { "Capabilities не получен: единицы ёмкости и скорости нельзя подтвердить, значения не публикуются." })
+                    .ToArray()
+            };
+        }
+
+        if (relativeUnits)
+        {
+            return raw with
+            {
+                DesignCapacityMwh = null,
+                FullChargeCapacityMwh = null,
+                ChargeRateMw = null,
+                DischargeRateMw = null,
+                Notes = raw.Notes
+                    .Concat(new[] { "Драйвер сообщает BATTERY_CAPACITY_RELATIVE: единицы ёмкости и скорости относительные, поэтому значения mWh/mW не публикуются." })
+                    .ToArray()
+            };
+        }
+
+        return raw;
     }
 
     public static IReadOnlyList<Metric> ToMetrics(IReadOnlyList<BatteryInfo> batteries, DateTimeOffset observedAt)
