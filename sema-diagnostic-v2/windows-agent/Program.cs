@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using SemaDiagnostic.Agent;
 using SemaDiagnostic.Agent.Collectors;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseContentRoot(AppContext.BaseDirectory);
+builder.WebHost.UseWebRoot(Path.Combine(AppContext.BaseDirectory, "wwwroot"));
 builder.WebHost.UseUrls("http://127.0.0.1:8765");
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -21,6 +24,8 @@ builder.Services.AddSingleton<BatteryCollector>();
 
 var app = builder.Build();
 app.UseCors();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapGet("/health", () => Results.Ok(new AgentHealth(
     Status: "ok",
@@ -71,13 +76,11 @@ app.MapGet("/snapshot", async (
     }
 });
 
-app.MapGet("/", () => Results.Ok(new
+app.MapFallbackToFile("index.html");
+app.Lifetime.ApplicationStarted.Register(() =>
 {
-    name = "SЁMA Diagnostic Windows Agent",
-    apiVersion = 1,
-    endpoints = new[] { "GET /health", "GET /snapshot" },
-    mode = "READ-ONLY"
-}));
+    try { Process.Start(new ProcessStartInfo("http://127.0.0.1:8765") { UseShellExecute = true }); } catch { }
+});
 
 app.Run();
 
