@@ -202,7 +202,7 @@ export function diagnose(snap: SystemSnapshot): DiagnosisOutput {
       nextChecks: ['powercfg /batteryreport + /sleepstudy', 'Визуальный осмотр батареи на вздутие (КРИТИЧНО: вздутую не эксплуатировать)', 'Замер времени автономности под одинаковой нагрузкой до/после'],
       remedies: [
         { id: 'R-BT-CAL', title: 'Калибровка и снижение нагрузки на сон', steps: ['Полный цикл 0→100%', 'Отключить быструю запуска для точных замеров', 'Настроить время сна дисплея'], risk: 'низкий', requiresConfirmation: true, readOnlySafe: false, verification: ['Пересчёт wearPct после калибровки', 'Sleepstudy: дрейф заряда <3%/час'] },
-        { id: 'R-BT-REPL', title: 'Замена АКБ (оригинал/сертифицированный аналог)', steps: ['Подобрать.part по модели шасси (напр. A41-XPA)', 'Обесточить плату, заменить', 'Сбросить счётчики калибровки (контроллер)], risk: 'средний', requiresConfirmation: true, readOnlySafe: false, tools: ['Антистатика', 'Отвёртки Torx'], verification: ['Full Charge ≈ Design ±5%', 'Автономность соответствует спецификации'] },
+        { id: 'R-BT-REPL', title: 'Замена АКБ (оригинал/сертифицированный аналог)', steps: ['Подобрать .part по модели шасси (напр. A41-XPA)', 'Обесточить плату, заменить', 'Сбросить счётчики калибровки (контроллер)'], risk: 'средний', requiresConfirmation: true, readOnlySafe: false, tools: ['Антистатика', 'Отвёртки Torx'], verification: ['Full Charge ≈ Design ±5%', 'Автономность соответствует спецификации'] },
       ],
     });
   }
