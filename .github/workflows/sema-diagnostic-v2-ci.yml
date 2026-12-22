@@ -1,0 +1,21 @@
+name: SЁMA Diagnostic 2.0 CI
+on:
+  push:
+    branches: ['rewrite/sema-diagnostic-v2']
+    paths: ['sema-diagnostic-v2/**', '.github/workflows/sema-diagnostic-v2-ci.yml']
+  pull_request:
+    paths: ['sema-diagnostic-v2/**']
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sema-diagnostic-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm test
+      - run: npm run build
