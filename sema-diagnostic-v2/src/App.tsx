@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { diagnose } from './engine';
 import { parseAgentHealth, parseAgentSnapshot } from './agent/contract';
 import type { Metric, SystemSnapshot } from './domain';
@@ -22,16 +22,16 @@ function MetricGrid({ metrics }: { metrics: Metric[] }) {
 export default function App() {
   const [active, setActive] = useState(nav[0]);
   const [snapshot, setSnapshot] = useState<SystemSnapshot>(emptySnapshot);
-  const [agentUrl, setAgentUrl] = useState(window.location.origin);
   const [connection, setConnection] = useState('Автоматическое подключение к локальному агенту...');
-  const [connecting, setConnecting] = useState(false);
   const s = snapshot;
   const d = useMemo(() => diagnose(s), [s]);
 
+  const refreshInFlight = useRef(false);
+
   async function connectAgent() {
-    setConnecting(true);
-    setConnection('Подключение к Windows Agent...');
-    const base = agentUrl.replace(/\/+$/, '');
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    const base = window.location.origin;
     try {
       const healthResponse = await fetch(base + '/health', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!healthResponse.ok) throw new Error('Windows Agent: HTTP ' + healthResponse.status + ' на /health');
@@ -40,15 +40,18 @@ export default function App() {
       if (!snapshotResponse.ok) throw new Error('Windows Agent: HTTP ' + snapshotResponse.status + ' на /snapshot');
       const liveSnapshot = parseAgentSnapshot(await snapshotResponse.json());
       setSnapshot(liveSnapshot);
-      setConnection('LIVE · Agent ' + health.agentVersion);
+      setConnection('ПОДКЛЮЧЕНО · Agent ' + health.agentVersion);
     } catch (error) {
-      setSnapshot(emptySnapshot);
-      setConnection(error instanceof Error ? error.message : String(error));
+      setConnection('НЕТ СВЯЗИ · ' + (error instanceof Error ? error.message : String(error)));
     } finally {
-      setConnecting(false);
+      refreshInFlight.current = false;
     }
   }
-  useEffect(() => { void connectAgent(); }, []);
+  useEffect(() => {
+    void connectAgent();
+    const timer = window.setInterval(() => { void connectAgent(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const selectedMetrics = metricGroups[active] ? s.metrics.filter(metricGroups[active]) : [];
   const overview = active === 'Обзор';
@@ -64,9 +67,9 @@ export default function App() {
     </aside>
     <main className="main">
       <header><div><div className="eyebrow">ДИАГНОСТИЧЕСКИЙ ЦЕНТР</div><h1>{active}</h1></div><div className="mode">READ-ONLY · {s.origin}</div></header>
-      {overview && s.origin !== 'LIVE' && <section className="warning"><b>АГЕНТ НЕ ПОДКЛЮЧЁН</b><p>Реальные данные ещё не получены. Приложение не подставляет вымышленные значения. Запустите локальный Windows Agent и нажмите «Проверить и подключить».</p></section>}
+      {overview && s.origin !== 'LIVE' && <section className="warning"><b>АГЕНТ НЕ ПОДКЛЮЧЁН</b><p>Реальные данные ещё не получены. Приложение не подставляет вымышленные значения. Локальный Windows Agent запускается автоматически. Данные обновляются каждые 3 секунды.</p></section>}
       {(overview || report || battery) && <section className="device"><div><span>УСТРОЙСТВО</span><h2>{s.device.manufacturer} · {s.device.model}</h2><p>{s.device.os}</p></div><div className="health"><span>ОБЩАЯ ОЦЕНКА</span><strong className={d.overall}>{d.overall === 'critical' ? 'Критично' : d.overall === 'warning' ? 'Есть отклонения' : 'Норма'}</strong></div></section>}
-      {overview && <section className="finding"><div className="findinghead"><b>Подключение Windows Agent</b><span>{s.origin}</span></div><p>Windows Agent собирает реальные аппаратные показания. До подключения данные не подменяются демонстрационными.</p><div className="agentconnect"><input aria-label="Адрес Windows Agent" value={agentUrl} onChange={event => setAgentUrl(event.target.value)} /><button onClick={connectAgent} disabled={connecting}>{connecting ? 'Подключение…' : 'Проверить и обновить'}</button></div><small>{connection}</small></section>}
+      {overview && <section className="finding"><div className="findinghead"><b>Локальный диагностический модуль</b><span>{s.origin}</span></div><p>Показания обновляются автоматически каждые 3 секунды.</p><small>{connection}</small></section>}
       {overview && <><div className="sectiontitle"><h2>Ключевые показания</h2><span>{s.metrics.length} каналов получено</span></div><MetricGrid metrics={s.metrics.slice(0, 6)}/><div className="sectiontitle"><h2>Результаты диагностики</h2><span>{d.findings.length} находок</span></div>{d.findings.length ? d.findings.map(f => <article className="finding" key={f.id}><div className="findinghead"><b>{f.title}</b><span className={f.severity}>{f.severity === 'critical' ? 'КРИТИЧНО' : 'ПРЕДУПРЕЖДЕНИЕ'}</span></div><p>{f.summary}</p><p>{f.evidence[0].statement} · {f.evidence[0].source}</p></article>) : <section className="finding"><b>Пороговых отклонений не обнаружено</b><p>Это не исключает неисправности, которые требуют отдельных тестов или анализа журналов.</p></section>}</>}
       {metricGroups[active] && <><div className="sectiontitle"><h2>Показания · {active}</h2><span>{selectedMetrics.length} каналов</span></div><MetricGrid metrics={selectedMetrics}/></>}
       {battery && <><div className="sectiontitle"><h2>Состояние аккумулятора</h2><span>{(s.batteries ?? []).filter(x => x.present).length} батарей</span></div>{(s.batteries ?? []).filter(x => x.present).map((b,i) => <section className="finding" key={i}><div className="findinghead"><b>{b.manufacturer || 'Аккумулятор'}</b><span>{b.status || 'Статус не определён'}</span></div><p>Проектная ёмкость: {b.designCapacityMwh ?? 'нет данных'} mWh</p><p>Полная ёмкость: {b.fullChargeCapacityMwh ?? 'нет данных'} mWh</p><p>Износ: {b.wearPercent ?? 'нет данных'}%</p><p>Напряжение: {b.voltageV ?? 'нет данных'} V · Циклы: {b.cycleCount ?? 'нет данных'}</p></section>)}<MetricGrid metrics={selectedMetrics}/></>}
