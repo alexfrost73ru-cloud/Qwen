@@ -19,7 +19,7 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
             var staticData = ReadStaticData(cancellationToken);
 
             if (staticData.Count == 0)
-                return new List<BatteryRaw>();
+                return (IReadOnlyList<BatteryRaw>)new List<BatteryRaw>();
 
             var sharedNotes = new List<string>();
 
@@ -62,7 +62,7 @@ public sealed class WmiBatteryDataSource : IBatteryDataSource
                 results.Add(raw);
             }
 
-            return results;
+            return (IReadOnlyList<BatteryRaw>)results;
         }, cancellationToken);
     }
 
